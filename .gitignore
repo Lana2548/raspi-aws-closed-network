@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.pyc
+
+# 画面アプリの設定。読者ごとに値が違うため、例（terminal.example.toml）だけを置く。
+app/terminal.toml
+
+# Terraform。tfstate には VPN の事前共有鍵が平文で入るため、コミットしない。
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!example.tfvars
+
+.DS_Store

@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<!-- translate="no": ブラウザが翻訳を提案して、画面に重ねて表示するのを防ぐ。 -->
+<html lang="ja" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>現場端末</title>
+<style>
+  :root {
+    /* 高さ 600px の画面で 1rem が 16px になる。画面の大きさが違っても比率が保たれる。 */
+    font-size: calc(100vh / 37.5);
+    --bg: #0f1418;
+    --line: #2a343d;
+    --text: #e8eef2;
+    --dim: #8496a3;
+    --ok: #35d07f;
+    --ng: #ff5d52;
+    --warn: #f2b440;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body { height: 100%; margin: 0; }
+
+  body {
+    display: grid;
+    grid-template-rows: auto 1fr auto auto;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Noto Sans CJK JP", "Noto Sans JP", system-ui, sans-serif;
+    user-select: none;
+    -webkit-user-select: none;
+    /* 現場端末の画面は動かさない。指でのスクロールや拡大を受け付けない。 */
+    touch-action: none;
+    overscroll-behavior: none;
+    cursor: default;
+  }
+
+  /* Pi の画面に全画面で出すとき（URL に ?kiosk を付けたとき）は、ポインタを隠す。 */
+  .kiosk, .kiosk * { cursor: none; }
+
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding: 1rem 1.75rem;
+    border-bottom: 1px solid var(--line);
+    font-size: 1.25rem;
+  }
+
+  header .caption { color: var(--dim); margin-right: 0.6rem; }
+  header .clock { font-variant-numeric: tabular-nums; color: var(--dim); }
+
+  .temperature {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .temperature .caption { color: var(--dim); font-size: 1.15rem; }
+
+  .temperature .reading {
+    display: flex;
+    align-items: baseline;
+    line-height: 1;
+    margin-top: 0.5rem;
+  }
+
+  .temperature .value {
+    font-size: 9rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+  }
+
+  .temperature .unit { font-size: 2.5rem; color: var(--dim); margin-left: 0.75rem; }
+
+  .lamps {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 0.5rem;
+    padding: 0 1.25rem 1rem;
+  }
+
+  .lamp {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.9rem 0.25rem 0.75rem;
+    border: 0.125rem solid transparent;
+    border-radius: 0.75rem;
+    background: none;
+    color: inherit;
+    font: inherit;
+  }
+
+  .lamp.selected { border-color: var(--line); background: #171e24; }
+
+  /* 色だけに頼らない。消灯は輪、正常はチェック、異常はバツで区別する。 */
+  .bulb {
+    display: grid;
+    place-items: center;
+    width: 5.25rem;
+    height: 5.25rem;
+    border-radius: 50%;
+    border: 0.3rem solid var(--line);
+  }
+
+  .lamp.ok .bulb {
+    border-color: var(--ok);
+    background: var(--ok);
+    box-shadow: 0 0 1.75rem rgba(53, 208, 127, 0.55);
+  }
+
+  .lamp.ng .bulb {
+    border-color: var(--ng);
+    background: var(--ng);
+    box-shadow: 0 0 1.75rem rgba(255, 93, 82, 0.55);
+  }
+
+  /* 印は文字ではなく図形で描く。Pi に入っているフォントに左右されない。 */
+  .lamp.ok .bulb::after {
+    content: "";
+    width: 1.05rem;
+    height: 2.1rem;
+    border: solid var(--bg);
+    border-width: 0 0.45rem 0.45rem 0;
+    transform: translateY(-0.2rem) rotate(45deg);
+  }
+
+  .lamp.ng .bulb::after {
+    content: "";
+    width: 2.5rem;
+    height: 2.5rem;
+    background:
+      linear-gradient(45deg, transparent 43%, var(--bg) 43%, var(--bg) 57%, transparent 57%),
+      linear-gradient(-45deg, transparent 43%, var(--bg) 43%, var(--bg) 57%, transparent 57%);
+  }
+
+  .lamp .label { font-size: 1.25rem; font-weight: 700; line-height: 1.6rem; }
+  .lamp .state { font-size: 0.95rem; line-height: 1.2rem; color: var(--dim); }
+  .lamp.ok .state { color: var(--ok); }
+  .lamp.ng .state { color: var(--ng); }
+
+  .notice {
+    display: none;
+    padding: 0.6rem 1.75rem;
+    background: var(--warn);
+    color: var(--bg);
+    font-size: 1rem;
+    font-weight: 700;
+  }
+
+  .notice.shown { display: block; }
+
+  footer {
+    padding: 0.85rem 1.75rem;
+    border-top: 1px solid var(--line);
+    color: var(--dim);
+    font-size: 1.05rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* 画面アプリから応答が無いあいだは、古い表示だと分かるように薄くする。 */
+  body.stale .temperature,
+  body.stale .lamps { opacity: 0.35; }
+  body.stale footer { color: var(--ng); }
+</style>
+</head>
+<body>
+  <header>
+    <div><span class="caption">設備</span><span id="equipment">-</span></div>
+    <div class="clock" id="clock"></div>
+  </header>
+
+  <section class="temperature">
+    <div class="caption">設備の温度</div>
+    <div class="reading">
+      <span class="value" id="temperature">--.-</span><span class="unit">℃</span>
+    </div>
+  </section>
+
+  <div>
+    <section class="lamps" id="lamps"></section>
+    <div class="notice" id="notice"></div>
+  </div>
+
+  <footer id="detail"></footer>
+
+<script>
+  const STATE_TEXT = { off: "消灯", ok: "正常", ng: "異常" };
+  const POLL_MS = 2000;
+
+  const el = (id) => document.getElementById(id);
+
+  let latest = null;   // 直近に受け取った状態
+  let selected = null; // 触れて選んだランプの key
+
+  function buildLamps(lamps) {
+    const row = el("lamps");
+    row.replaceChildren();
+    for (const lamp of lamps) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.key = lamp.key;
+      for (const name of ["bulb", "label", "state"]) {
+        const part = document.createElement("span");
+        part.className = name;
+        button.append(part);
+      }
+      button.addEventListener("click", () => {
+        selected = selected === lamp.key ? null : lamp.key;
+        render(latest);
+      });
+      row.append(button);
+    }
+  }
+
+  function render(status) {
+    if (!status) return;
+    latest = status;
+
+    el("equipment").textContent = status.equipment_id;
+    el("temperature").textContent =
+      status.temperature_c == null ? "--.-" : status.temperature_c.toFixed(1);
+
+    const row = el("lamps");
+    if (row.children.length !== status.lamps.length) buildLamps(status.lamps);
+
+    status.lamps.forEach((lamp, i) => {
+      const button = row.children[i];
+      button.className = `lamp ${lamp.state}` + (lamp.key === selected ? " selected" : "");
+      button.querySelector(".label").textContent = lamp.label;
+      button.querySelector(".state").textContent = STATE_TEXT[lamp.state] ?? lamp.state;
+    });
+
+    const notice = el("notice");
+    notice.textContent = status.config_error ?? "";
+    notice.classList.toggle("shown", Boolean(status.config_error));
+
+    const chosen = status.lamps.find((lamp) => lamp.key === selected);
+    if (chosen) {
+      el("detail").textContent = `${chosen.label}: ${chosen.detail}`;
+    } else {
+      const lit = status.lamps.filter((lamp) => lamp.state === "ok").length;
+      el("detail").textContent =
+        `点灯 ${lit} / ${status.lamps.length}　ランプに触れると内訳が出ます`;
+    }
+  }
+
+  async function poll() {
+    try {
+      const response = await fetch("/api/status", { cache: "no-store" });
+      if (!response.ok) throw new Error(response.status);
+      document.body.classList.remove("stale");
+      render(await response.json());
+    } catch (e) {
+      document.body.classList.add("stale");
+      el("detail").textContent = "画面アプリから応答がありません";
+    }
+  }
+
+  function tick() {
+    const now = new Date();
+    el("clock").textContent = [now.getHours(), now.getMinutes(), now.getSeconds()]
+      .map((n) => String(n).padStart(2, "0"))
+      .join(":");
+  }
+
+  // 長押しで出るメニューは、現場端末の画面には要らない。
+  document.addEventListener("contextmenu", (event) => event.preventDefault());
+
+  if (new URLSearchParams(location.search).has("kiosk")) {
+    document.documentElement.classList.add("kiosk");
+  }
+
+  tick();
+  poll();
+  setInterval(tick, 1000);
+  setInterval(poll, POLL_MS);
+</script>
+</body>
+</html>

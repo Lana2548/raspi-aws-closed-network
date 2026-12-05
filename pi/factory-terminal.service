@@ -1,0 +1,15 @@
+# 画面アプリを、ログインしたユーザーのサービスとして動かす。
+# 置き場所: ~/.config/systemd/user/factory-terminal.service
+# %h はホームディレクトリに置き換わる。
+
+[Unit]
+Description=Factory terminal screen app
+
+[Service]
+WorkingDirectory=%h/raspi-aws-closed-network/app
+ExecStart=/usr/bin/python3 -m terminal --config %h/raspi-aws-closed-network/app/terminal.toml
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

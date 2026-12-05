@@ -1,0 +1,75 @@
+"""画面に出す状態をまとめて持つ。"""
+
+from __future__ import annotations
+
+import threading
+import time
+from pathlib import Path
+from typing import Callable
+
+from . import config as config_module
+from . import lamps
+
+DEFAULT_EQUIPMENT_ID = "未設定"
+
+
+class Monitor:
+    """ランプの状態を一定間隔で確かめ直し、最新の結果を返す。
+
+    ランプの確認は通信を伴い、時間がかかることがある。画面からの問い合わせを
+    待たせないよう、確認は別スレッドで行い、問い合わせには直近の結果を返す。
+    温度だけは読むのが速いので、問い合わせのたびに読む。
+    """
+
+    def __init__(
+        self,
+        config_path: Path,
+        read_temperature: Callable[[], float | None],
+        interval: float = 5.0,
+        clock: Callable[[], float] = time.time,
+    ) -> None:
+        self._config_path = config_path
+        self._read_temperature = read_temperature
+        self._interval = interval
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._config: dict = {}
+        self._config_error: str | None = None
+        self._lamps: list[dict] = lamps.evaluate({})
+        self._checked_at: float | None = None
+
+    def refresh(self) -> None:
+        """設定を読み直し、ランプを確かめ直す。"""
+        # 設定は毎回読み直す。ファイルを保存すれば、再起動なしで画面に反映される。
+        # 読めなかったときは直前の設定で動かし続け、理由だけを画面に出す。
+        try:
+            config = config_module.load(self._config_path)
+            config_error = None
+        except config_module.ConfigError as e:
+            config = self._config
+            config_error = str(e)
+
+        result = lamps.evaluate(config)
+
+        with self._lock:
+            self._config = config
+            self._config_error = config_error
+            self._lamps = result
+            self._checked_at = self._clock()
+
+    def snapshot(self) -> dict:
+        """画面に渡す、いまの状態。"""
+        with self._lock:
+            terminal = self._config.get("terminal", {})
+            return {
+                "equipment_id": terminal.get("equipment_id", DEFAULT_EQUIPMENT_ID),
+                "temperature_c": self._read_temperature(),
+                "lamps": [dict(lamp) for lamp in self._lamps],
+                "checked_at": self._checked_at,
+                "config_error": self._config_error,
+            }
+
+    def run_forever(self, stop: threading.Event) -> None:
+        while not stop.is_set():
+            self.refresh()
+            stop.wait(self._interval)
