@@ -1,6 +1,7 @@
 import json
 import socket
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -46,19 +47,35 @@ class HandlerTest(unittest.TestCase):
     """ポートを開かずに、HTTP のやり取りそのものを確かめる。"""
 
     def request(self, target):
+        chunks = []
+
+        def read_all(sock):
+            while chunk := sock.recv(65536):
+                chunks.append(chunk)
+
         with tempfile.TemporaryDirectory() as directory:
             monitor = Monitor(Path(directory) / "terminal.toml", lambda: 47.2)
             client, server_side = socket.socketpair()
             with client, server_side:
                 client.sendall(f"GET {target} HTTP/1.0\r\n\r\n".encode("ascii"))
+                # 応答は別スレッドで読む。書き終わってから読むと、本文が大きいときに
+                # ソケットのバッファが埋まって、書く側が止まる。
+                reader = threading.Thread(target=read_all, args=(client,))
+                reader.start()
                 # ハンドラーは、生成した時点で1件のリクエストを処理する。
                 make_handler(monitor)(server_side, ("127.0.0.1", 0), None)
                 server_side.shutdown(socket.SHUT_WR)
-                raw = b""
-                while chunk := client.recv(65536):
-                    raw += chunk
-        head, _, body = raw.partition(b"\r\n\r\n")
+                reader.join(timeout=5)
+                self.assertFalse(reader.is_alive(), "応答を読み終えられなかった")
+        head, _, body = b"".join(chunks).partition(b"\r\n\r\n")
         return head.decode("ascii").split("\r\n"), body
+
+    def test_screen_over_http(self):
+        head, body = self.request("/")
+
+        self.assertIn("200", head[0])
+        self.assertIn(f"Content-Length: {len(body)}", head)
+        self.assertIn("設備の温度", body.decode("utf-8"))
 
     def test_status_response_over_http(self):
         head, body = self.request("/api/status")

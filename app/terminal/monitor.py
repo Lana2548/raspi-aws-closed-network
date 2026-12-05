@@ -34,7 +34,7 @@ class Monitor:
         self._clock = clock
         self._lock = threading.Lock()
         self._config: dict = {}
-        self._config_error: str | None = None
+        self._error: str | None = None
         self._lamps: list[dict] = lamps.evaluate({})
         self._checked_at: float | None = None
 
@@ -44,16 +44,16 @@ class Monitor:
         # 読めなかったときは直前の設定で動かし続け、理由だけを画面に出す。
         try:
             config = config_module.load(self._config_path)
-            config_error = None
+            error = None
         except config_module.ConfigError as e:
             config = self._config
-            config_error = str(e)
+            error = str(e)
 
         result = lamps.evaluate(config)
 
         with self._lock:
             self._config = config
-            self._config_error = config_error
+            self._error = error
             self._lamps = result
             self._checked_at = self._clock()
 
@@ -66,10 +66,23 @@ class Monitor:
                 "temperature_c": self._read_temperature(),
                 "lamps": [dict(lamp) for lamp in self._lamps],
                 "checked_at": self._checked_at,
-                "config_error": self._config_error,
+                "stale": self._is_stale(),
+                "config_error": self._error,
             }
+
+    def _is_stale(self) -> bool:
+        """ランプの確認が止まっていて、表示が古いかどうか。"""
+        if self._checked_at is None:
+            return False
+        return self._clock() - self._checked_at > self._interval * 3
 
     def run_forever(self, stop: threading.Event) -> None:
         while not stop.is_set():
-            self.refresh()
+            # ここで例外を逃がすとスレッドが終わり、画面は古い状態を出し続ける。
+            # 理由を画面に出して、次の回でやり直す。
+            try:
+                self.refresh()
+            except Exception as e:  # noqa: BLE001
+                with self._lock:
+                    self._error = f"ランプの確認中にエラーが出ました（{e}）"
             stop.wait(self._interval)

@@ -11,10 +11,10 @@ class ReadTemperatureTest(unittest.TestCase):
         self.addCleanup(self._dir.cleanup)
         self.path = Path(self._dir.name) / "temp"
 
-    def test_reads_millidegrees_as_celsius(self):
+    def test_reads_millidegrees_as_celsius_rounded_to_one_decimal(self):
         self.path.write_text("47234\n")
 
-        self.assertAlmostEqual(sensor.read_temperature(self.path), 47.234)
+        self.assertEqual(sensor.read_temperature(self.path), 47.2)
 
     def test_missing_file_gives_none(self):
         self.assertIsNone(sensor.read_temperature(self.path))

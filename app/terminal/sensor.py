@@ -15,9 +15,9 @@ THERMAL_ZONE = Path("/sys/class/thermal/thermal_zone0/temp")
 
 
 def read_temperature(path: Path = THERMAL_ZONE) -> float | None:
-    """温度を摂氏で返す。読めないときは None を返す。"""
+    """温度を摂氏で返す。小数第1位に丸める。読めないときは None を返す。"""
     try:
-        return int(path.read_text().strip()) / 1000
+        return round(int(path.read_text().strip()) / 1000, 1)
     except (OSError, ValueError):
         return None
 

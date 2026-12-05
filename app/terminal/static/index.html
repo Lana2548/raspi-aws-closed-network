@@ -166,7 +166,7 @@
     text-overflow: ellipsis;
   }
 
-  /* 画面アプリから応答が無いあいだは、古い表示だと分かるように薄くする。 */
+  /* 応答が無いあいだと、ランプの確認が止まっているあいだは、古い表示だと分かるように薄くする。 */
   body.stale .temperature,
   body.stale .lamps { opacity: 0.35; }
   body.stale footer { color: var(--ng); }
@@ -243,13 +243,18 @@
     notice.textContent = status.config_error ?? "";
     notice.classList.toggle("shown", Boolean(status.config_error));
 
+    // ランプの確認が止まっているあいだは、古い表示だと分かるように薄くする。
+    document.body.classList.toggle("stale", Boolean(status.stale));
+
     const chosen = status.lamps.find((lamp) => lamp.key === selected);
-    if (chosen) {
+    if (status.stale) {
+      el("detail").textContent = "ランプの確認が止まっています";
+    } else if (chosen) {
       el("detail").textContent = `${chosen.label}: ${chosen.detail}`;
     } else {
       const lit = status.lamps.filter((lamp) => lamp.state === "ok").length;
       el("detail").textContent =
-        `点灯 ${lit} / ${status.lamps.length}　ランプに触れると内訳が出ます`;
+        `点灯 ${lit} / ${status.lamps.length}　ランプに触れると詳細が出ます`;
     }
   }
 
@@ -257,7 +262,6 @@
     try {
       const response = await fetch("/api/status", { cache: "no-store" });
       if (!response.ok) throw new Error(response.status);
-      document.body.classList.remove("stale");
       render(await response.json());
     } catch (e) {
       document.body.classList.add("stale");

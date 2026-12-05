@@ -18,10 +18,21 @@ def load(path: Path) -> dict:
     """
     try:
         with path.open("rb") as f:
-            return tomllib.load(f)
+            config = tomllib.load(f)
     except FileNotFoundError:
         return {}
     except tomllib.TOMLDecodeError as e:
         raise ConfigError(f"{path.name} の書式が正しくありません（{e}）") from e
+    except UnicodeDecodeError as e:
+        # PC のエディタで保存し直すと、UTF-8 以外の文字コードになることがある。
+        raise ConfigError(f"{path.name} の文字コードが UTF-8 ではありません") from e
     except OSError as e:
         raise ConfigError(f"{path.name} を開けません（{e.strerror}）") from e
+
+    # 画面アプリが読むのは [terminal] や [tunnel] のような表だけ。
+    # terminal = "press-01" は TOML としては正しいが、設定としては誤り。
+    for key, value in config.items():
+        if not isinstance(value, dict):
+            raise ConfigError(f"{path.name} の {key} は [{key}] の形で書きます")
+
+    return config

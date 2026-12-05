@@ -30,10 +30,17 @@ def main() -> None:
     read_temperature = sensor.simulated_temperature if args.simulate else sensor.read_temperature
     monitor = Monitor(args.config, read_temperature)
 
+    try:
+        server = make_server(args.host, args.port, monitor)
+    except OSError as e:
+        # いちばん多いのは、先に起動した画面アプリが同じポートを使っている場合。
+        raise SystemExit(
+            f"{args.host}:{args.port} で待ち受けられません（{e.strerror}）。"
+            "先に起動した画面アプリが動いていないか確かめてください。"
+        ) from e
+
     stop = threading.Event()
     threading.Thread(target=monitor.run_forever, args=(stop,), daemon=True).start()
-
-    server = make_server(args.host, args.port, monitor)
 
     # systemd は停止のとき SIGTERM を送る。Ctrl+C と同じ経路で終わらせる。
     def handle_sigterm(signum: int, frame: object) -> None:
