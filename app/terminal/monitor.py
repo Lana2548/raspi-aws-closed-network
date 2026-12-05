@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 from typing import Callable
 
+from . import checks
 from . import config as config_module
 from . import lamps
 
@@ -35,7 +36,7 @@ class Monitor:
         self._lock = threading.Lock()
         self._config: dict = {}
         self._error: str | None = None
-        self._lamps: list[dict] = lamps.evaluate({})
+        self._lamps: list[dict] = lamps.evaluate({}, checks.CHECKS)
         self._checked_at: float | None = None
 
     def refresh(self) -> None:
@@ -49,7 +50,7 @@ class Monitor:
             config = self._config
             error = str(e)
 
-        result = lamps.evaluate(config)
+        result = lamps.evaluate(config, checks.CHECKS)
 
         with self._lock:
             self._config = config

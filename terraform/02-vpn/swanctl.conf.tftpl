@@ -1,0 +1,56 @@
+# AWS の Site-to-Site VPN へ張る、2本のトンネルの設定。
+# terraform/02-vpn の出力から作ったファイルで、事前共有鍵を含む。
+# 置き場所: /etc/swanctl/conf.d/aws.conf
+
+connections {
+%{ for t in tunnels ~}
+
+  # AWS の側の外側のアドレス ${t.outside} へ張るトンネル。
+  aws-${t.name} {
+    version = 2
+    # Pi は自宅のルーターの内側にいるので、自分の側のアドレスは決め打ちしない。
+    local_addrs = %any
+    remote_addrs = ${t.outside}
+    proposals = aes256-sha256-modp2048
+    # 10秒ごとに相手の応答を確かめる。
+    dpd_delay = 10s
+    # 張れるまで、何度でもやり直す。
+    keyingtries = 0
+
+    local {
+      auth = psk
+      # AWS に登録した、自宅の回線のグローバル IP アドレスを名乗る。
+      id = ${site_public_ip}
+    }
+    remote {
+      auth = psk
+      id = ${t.outside}
+    }
+
+    children {
+      aws-${t.name} {
+        # 通す宛先は、ここでは絞らない。どの通信をトンネルに入れるかは経路で決める。
+        local_ts = 0.0.0.0/0
+        remote_ts = 0.0.0.0/0
+        esp_proposals = aes256-sha256-modp2048
+        # この番号のインターフェイス（vpn${t.if_id}）を通る通信だけを、このトンネルに入れる。
+        if_id_in = ${t.if_id}
+        if_id_out = ${t.if_id}
+        # AWS の側からは張りに来ないので、Pi から張りに行く。切れたら張り直す。
+        start_action = start
+        dpd_action = restart
+        close_action = start
+      }
+    }
+  }
+%{ endfor ~}
+}
+
+secrets {
+%{ for t in tunnels ~}
+  ike-aws-${t.name} {
+    id = ${t.outside}
+    secret = "${t.psk}"
+  }
+%{ endfor ~}
+}

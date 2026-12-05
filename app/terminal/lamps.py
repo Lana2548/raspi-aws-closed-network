@@ -31,16 +31,15 @@ LAMPS = (
     Lamp("api", "API"),
 )
 
+# 設定ファイルのセクションを受け取り、そのランプの状態を返す関数。実物は checks.py にある。
 Check = Callable[[dict], Result]
 
-# ランプの key から、状態を確かめる関数への対応。章が進むたびに関数を足す。
-CHECKS: dict[str, Check] = {}
 
+def evaluate(config: dict, checks: dict[str, Check]) -> list[dict]:
+    """設定に書かれたランプだけを確かめ、5つ分の状態を並び順どおりに返す。
 
-def evaluate(config: dict, checks: dict[str, Check] | None = None) -> list[dict]:
-    """設定に書かれたランプだけを確かめ、5つ分の状態を並び順どおりに返す。"""
-    if checks is None:
-        checks = CHECKS
+    checks は、ランプの key から、状態を確かめる関数への対応。
+    """
     return [
         {"key": lamp.key, "label": lamp.label, **_evaluate_one(lamp, config, checks).__dict__}
         for lamp in LAMPS

@@ -1,0 +1,33 @@
+# AWS へのトンネルの出入口になるインターフェイスを2つ作る。
+# 置き場所: /etc/systemd/system/vpn-interfaces.service
+#
+# if_id の番号は、strongSwan の設定（if_id_in、if_id_out）と同じにする。
+# 番号が一致したトンネルの通信だけが、そのインターフェイスを通る。
+#
+# アドレスは、トンネルの内側の範囲（/30）のうち、Pi の側のもの。
+# AWS の側は、同じ範囲の 169.254.10.1 と 169.254.20.1 になる。
+#
+# MTU は、1回に送れる大きさの上限。暗号化で増えるぶんを引いておく。
+# AES-CBC と SHA2-256 を使い、NAT 越えがあるときの値が 1422。
+
+[Unit]
+Description=Tunnel interfaces for the AWS Site-to-Site VPN
+Before=strongswan.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# 前回の起動が途中で止まって残ったものがあれば、先に消す。無いときの失敗は無視する（先頭の -）。
+ExecStartPre=-ip link del vpn1
+ExecStartPre=-ip link del vpn2
+ExecStart=ip link add vpn1 type xfrm if_id 1
+ExecStart=ip addr add 169.254.10.2/30 dev vpn1
+ExecStart=ip link set vpn1 mtu 1422 up
+ExecStart=ip link add vpn2 type xfrm if_id 2
+ExecStart=ip addr add 169.254.20.2/30 dev vpn2
+ExecStart=ip link set vpn2 mtu 1422 up
+ExecStop=ip link del vpn1
+ExecStop=ip link del vpn2
+
+[Install]
+WantedBy=multi-user.target
