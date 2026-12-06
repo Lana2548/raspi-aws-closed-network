@@ -13,6 +13,12 @@ from . import lamps
 
 DEFAULT_EQUIPMENT_ID = "未設定"
 
+# 1回の確認にかかりうる時間の目安（秒）。相手に届かないあいだは、ランプごとに時間切れまで待つ。
+# S3 の送信（15秒）、API（4秒）、名前解決（3秒）、ping（2秒）を足すと 24秒になる。
+# これより短い時間で「確認が止まった」と判定すると、故障を調べている最中に、
+# 画面の表示が「ランプの確認が止まっています」に切り替わってしまう。
+SLOWEST_CHECK_SECONDS = 30.0
+
 
 class Monitor:
     """ランプの状態を一定間隔で確かめ直し、最新の結果を返す。
@@ -28,15 +34,17 @@ class Monitor:
         read_temperature: Callable[[], float | None],
         interval: float = 5.0,
         clock: Callable[[], float] = time.time,
+        checks_by_lamp: dict[str, lamps.Check] | None = None,
     ) -> None:
         self._config_path = config_path
         self._read_temperature = read_temperature
         self._interval = interval
         self._clock = clock
+        self._checks = checks.CHECKS if checks_by_lamp is None else checks_by_lamp
         self._lock = threading.Lock()
         self._config: dict = {}
         self._error: str | None = None
-        self._lamps: list[dict] = lamps.evaluate({}, checks.CHECKS)
+        self._lamps: list[dict] = lamps.evaluate({}, self._checks)
         self._checked_at: float | None = None
 
     def refresh(self) -> None:
@@ -50,7 +58,7 @@ class Monitor:
             config = self._config
             error = str(e)
 
-        result = lamps.evaluate(config, checks.CHECKS)
+        result = lamps.evaluate(config, self._checks)
 
         with self._lock:
             self._config = config
@@ -64,6 +72,7 @@ class Monitor:
             terminal = self._config.get("terminal", {})
             return {
                 "equipment_id": terminal.get("equipment_id", DEFAULT_EQUIPMENT_ID),
+                "equipment_name": self._fact("api", "equipment_name"),
                 "temperature_c": self._read_temperature(),
                 "lamps": [dict(lamp) for lamp in self._lamps],
                 "checked_at": self._checked_at,
@@ -71,11 +80,18 @@ class Monitor:
                 "config_error": self._error,
             }
 
+    def _fact(self, lamp_key: str, name: str):
+        """ランプの確認で分かった値を取り出す。まだ分かっていなければ None。"""
+        for lamp in self._lamps:
+            if lamp["key"] == lamp_key:
+                return lamp.get("facts", {}).get(name)
+        return None
+
     def _is_stale(self) -> bool:
         """ランプの確認が止まっていて、表示が古いかどうか。"""
         if self._checked_at is None:
             return False
-        return self._clock() - self._checked_at > self._interval * 3
+        return self._clock() - self._checked_at > self._interval * 3 + SLOWEST_CHECK_SECONDS
 
     def run_forever(self, stop: threading.Event) -> None:
         while not stop.is_set():

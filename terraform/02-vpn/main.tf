@@ -1,6 +1,7 @@
 # 拠点（Pi）と AWS を結ぶ Site-to-Site VPN。
 #
 # VPN 接続は、置いてある時間に課金される（東京で1時間あたり 0.048 USD）。
+# トンネルの外側のアドレス2つにも、パブリック IPv4 アドレスの料金がかかる（0.005 USD × 2）。
 # 作業を中断するときは、このディレクトリで terraform destroy を実行する。
 #
 # 01-closed-vpc を先に terraform apply しておく。

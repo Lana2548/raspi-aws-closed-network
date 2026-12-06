@@ -26,6 +26,10 @@ ExecStart=ip link set vpn1 mtu 1422 up
 ExecStart=ip link add vpn2 type xfrm if_id 2
 ExecStart=ip addr add 169.254.20.2/30 dev vpn2
 ExecStart=ip link set vpn2 mtu 1422 up
+# AWS は2本のうち1本を選んで送ってくる。Pi が送りに使ったのと別のトンネルから
+# 返事が届いても捨てないよう、送信元の確かめ方を緩める（2 は、経路がどこかにあれば通す）。
+ExecStart=sysctl -q -w net.ipv4.conf.vpn1.rp_filter=2
+ExecStart=sysctl -q -w net.ipv4.conf.vpn2.rp_filter=2
 ExecStop=ip link del vpn1
 ExecStop=ip link del vpn2
 

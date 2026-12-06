@@ -27,6 +27,20 @@ class MonitorTest(unittest.TestCase):
         self.assertIsNone(snapshot["checked_at"])
         self.assertFalse(snapshot["stale"])
         self.assertEqual(snapshot["equipment_id"], DEFAULT_EQUIPMENT_ID)
+        self.assertIsNone(snapshot["equipment_name"])
+
+    def test_equipment_name_comes_from_the_api_lamp(self):
+        from terminal import lamps
+
+        def api(section, config):
+            return lamps.Result(lamps.OK, "ok", facts={"equipment_name": "プレス機 1号"})
+
+        self.write_config('[terminal]\nequipment_id = "press-01"\n\n[api]\nurl = "http://example.invalid"\n')
+        monitor = self.make_monitor(checks_by_lamp={"api": api})
+
+        monitor.refresh()
+
+        self.assertEqual(monitor.snapshot()["equipment_name"], "プレス機 1号")
 
     def test_missing_config_file_is_not_an_error(self):
         monitor = self.make_monitor()
@@ -84,7 +98,11 @@ class MonitorTest(unittest.TestCase):
         monitor.refresh()
         self.assertFalse(monitor.snapshot()["stale"])
 
-        now[0] += 16
+        # 相手に届かないあいだは、1回の確認が 24秒ほどかかる。そのあいだは古いと見なさない。
+        now[0] += 5 + 24
+        self.assertFalse(monitor.snapshot()["stale"])
+
+        now[0] += 17
 
         self.assertTrue(monitor.snapshot()["stale"])
 

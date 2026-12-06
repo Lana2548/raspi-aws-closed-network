@@ -1,0 +1,35 @@
+#!/bin/bash
+# API サーバーにする EC2 の、最初の起動で1回だけ実行されるスクリプト。
+# cloud-init が root で実行する。出力は /var/log/cloud-init-output.log に残る。
+#
+# この EC2 はインターネットに出られないので、パッケージは足さない。
+# 使うのは、Amazon Linux 2023 に最初から入っている Python（/usr/bin/python3）だけ。
+set -euxo pipefail
+
+install -d -m 0755 /opt/equipment-api
+
+# 引用符で囲んだ区切り（'END_OF_SERVER_PY'）までを、そのままファイルに書く。
+cat > /opt/equipment-api/server.py <<'END_OF_SERVER_PY'
+${server_py}
+END_OF_SERVER_PY
+
+# サービスとして登録する。EC2 を再起動しても、API サーバーは自動で起動する。
+cat > /etc/systemd/system/equipment-api.service <<'END_OF_UNIT'
+[Unit]
+Description=Equipment master API (raspi-lab)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/equipment-api/server.py
+# root では動かさない。権限のないユーザーを、systemd が起動のたびに用意する。
+DynamicUser=yes
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
+END_OF_UNIT
+
+systemctl daemon-reload
+systemctl enable --now equipment-api.service

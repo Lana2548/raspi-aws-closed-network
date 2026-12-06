@@ -1,0 +1,23 @@
+# 拠点のネットワーク（10.10.0.0/24）を、Pi の中に作る。
+# 置き場所: /etc/systemd/system/site-network.service
+#
+# 本物の工場なら、設備がつながる LAN にあたる。本書には設備がないので、
+# ケーブルのつながっていないインターフェイス（dummy）を作り、Pi 自身が 10.10.0.1 を名乗る。
+# BGP で AWS に教えるのは、この範囲。
+
+[Unit]
+Description=Site network on a dummy interface
+Before=frr.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# 前回の起動が途中で止まって残ったものがあれば、先に消す。無いときの失敗は無視する（先頭の -）。
+ExecStartPre=-ip link del site0
+ExecStart=ip link add site0 type dummy
+ExecStart=ip addr add 10.10.0.1/24 dev site0
+ExecStart=ip link set site0 up
+ExecStop=ip link del site0
+
+[Install]
+WantedBy=multi-user.target

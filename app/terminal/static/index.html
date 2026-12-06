@@ -50,6 +50,8 @@
   }
 
   header .caption { color: var(--dim); margin-right: 0.6rem; }
+  /* 設備の名前。API のランプが点くまでは空。 */
+  header .name { margin-left: 0.8rem; }
   header .clock { font-variant-numeric: tabular-nums; color: var(--dim); }
 
   .temperature {
@@ -174,7 +176,7 @@
 </head>
 <body>
   <header>
-    <div><span class="caption">設備</span><span id="equipment">-</span></div>
+    <div><span class="caption">設備</span><span id="equipment">-</span><span class="name" id="equipment-name"></span></div>
     <div class="clock" id="clock"></div>
   </header>
 
@@ -226,6 +228,7 @@
     latest = status;
 
     el("equipment").textContent = status.equipment_id;
+    el("equipment-name").textContent = status.equipment_name || "";
     el("temperature").textContent =
       status.temperature_c == null ? "--.-" : status.temperature_c.toFixed(1);
 

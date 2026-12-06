@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable
 
 OFF = "off"  # まだ設定していない
@@ -14,6 +14,8 @@ NG = "ng"  # 確かめて、異常だった
 class Result:
     state: str
     detail: str
+    # 状態のほかに、画面へ渡したい値。例: API から受け取った設備の名前。
+    facts: dict = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -31,8 +33,9 @@ LAMPS = (
     Lamp("api", "API"),
 )
 
-# 設定ファイルのセクションを受け取り、そのランプの状態を返す関数。実物は checks.py にある。
-Check = Callable[[dict], Result]
+# 設定ファイルのうちそのランプのセクションと、設定の全体を受け取り、ランプの状態を返す関数。
+# 実物は checks.py にある。
+Check = Callable[[dict, dict], Result]
 
 
 def evaluate(config: dict, checks: dict[str, Check]) -> list[dict]:
@@ -57,6 +60,6 @@ def _evaluate_one(lamp: Lamp, config: dict, checks: dict[str, Check]) -> Result:
 
     # 確認の途中で例外が出ても、画面アプリ全体は止めない。異常として画面に出す。
     try:
-        return check(section)
+        return check(section, config)
     except Exception as e:  # noqa: BLE001
         return Result(NG, f"確認中にエラーが出ました（{e}）")
