@@ -215,8 +215,12 @@
         part.className = name;
         button.append(part);
       }
-      button.addEventListener("click", () => {
-        selected = selected === lamp.key ? null : lamp.key;
+      // 同じランプに続けて触れても、選んだままにする。
+      // 触れるたびに「選ぶ」と「外す」を入れ替えると、続けて2回触れただけで選択が外れる。
+      // 実機の画面では、1回触れたつもりでも、触れた知らせが続けて何回か届くことがあった。
+      button.addEventListener("click", (event) => {
+        event.stopPropagation();
+        selected = lamp.key;
         render(latest);
       });
       row.append(button);
@@ -278,6 +282,13 @@
       .map((n) => String(n).padStart(2, "0"))
       .join(":");
   }
+
+  // ランプ以外の場所に触れると、選択を外す。
+  document.addEventListener("click", () => {
+    if (selected === null) return;
+    selected = null;
+    render(latest);
+  });
 
   // 長押しで出るメニューは、現場端末の画面には要らない。
   document.addEventListener("contextmenu", (event) => event.preventDefault());
