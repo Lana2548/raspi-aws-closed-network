@@ -9,7 +9,7 @@
 # このディレクトリには、後の章で使う切り替えが2つある。どちらも既定は false で、
 # terraform.tfvars に行を足して terraform apply すると切り替わる。
 #
-#   enable_private_dns = true （「拠点から名前で届くようにする」で使う）
+#   enable_private_dns = true （「工場から名前で届くようにする」で使う）
 #     増えるもの  S3 のゲートウェイ型エンドポイント（aws_vpc_endpoint.s3_gateway[0]）。
 #                 01-closed-vpc のルートテーブルに、S3 宛ての行が1つ入る。
 #     変わるもの  aws_vpc_endpoint.s3 の private_dns_enabled が true になり、
@@ -51,7 +51,7 @@ provider "aws" {
 }
 
 variable "enable_private_dns" {
-  description = "S3 の標準のホスト名を拠点から引いたときに、インターフェイス型エンドポイントのアドレスが返るようにするか"
+  description = "S3 の標準のホスト名を工場から引いたときに、インターフェイス型エンドポイントのアドレスが返るようにするか"
   type        = bool
   default     = false
 }
@@ -83,7 +83,7 @@ data "aws_caller_identity" "current" {}
 locals {
   s3_service_name = "com.amazonaws.ap-northeast-1.s3"
 
-  # 拠点のネットワーク。Pi から VPC への通信は、送信元が 10.10.0.1 になる。
+  # 工場のネットワーク。Pi から VPC への通信は、送信元が 10.10.0.1 になる。
   site_cidr = "10.10.0.0/24"
 
   # バケットの名前は、ほかのアカウントのものと重ねられない。アカウント ID を付けて避ける。
@@ -202,7 +202,7 @@ resource "aws_s3_bucket_policy" "logs" {
   })
 }
 
-# エンドポイントに付けるセキュリティグループ。拠点からの HTTPS だけを通す。
+# エンドポイントに付けるセキュリティグループ。工場からの HTTPS だけを通す。
 # 外向きの規則は書かない。エンドポイントの側から通信を始めることはない。
 resource "aws_security_group" "s3_endpoint" {
   name        = "raspi-lab-s3-endpoint"
@@ -230,7 +230,7 @@ resource "aws_vpc_security_group_ingress_rule" "s3_endpoint_https" {
 
 # S3 のゲートウェイ型エンドポイント。enable_private_dns が true のときだけ作る。
 #
-# ゲートウェイ型は、VPC のルートテーブルに行を足すしくみで、拠点からは使えない。
+# ゲートウェイ型は、VPC のルートテーブルに行を足すしくみで、工場からは使えない。
 # ここで作るのは、インターフェイス型エンドポイントのプライベート DNS を
 # 「インバウンドエンドポイント経由の問い合わせだけ」で有効にする設定が、
 # 同じ VPC に S3 のゲートウェイ型エンドポイントがあることを前提にしているため。
@@ -258,7 +258,7 @@ resource "aws_vpc_endpoint" "s3_gateway" {
 }
 
 # S3 用のインターフェイス型エンドポイント。VPC のサブネットに IP アドレスを持つ、S3 への入口。
-# 拠点からは、トンネルを通って、このアドレスに届く。
+# 工場からは、トンネルを通って、このアドレスに届く。
 resource "aws_vpc_endpoint" "s3" {
   vpc_id            = data.terraform_remote_state.vpc.outputs.vpc_id
   service_name      = local.s3_service_name
@@ -288,7 +288,7 @@ resource "aws_vpc_endpoint" "s3" {
 
     content {
       # 標準のホスト名でこのエンドポイントのアドレスを返すのは、Route 53 VPC Resolver の
-      # インバウンドエンドポイント経由の問い合わせ（拠点からの問い合わせ）だけにする。
+      # インバウンドエンドポイント経由の問い合わせ（工場からの問い合わせ）だけにする。
       private_dns_only_for_inbound_resolver_endpoint = true
     }
   }

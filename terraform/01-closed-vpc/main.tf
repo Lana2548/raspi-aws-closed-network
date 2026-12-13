@@ -1,4 +1,4 @@
-# インターネットへの出口を持たない VPC と、拠点との接続口。
+# インターネットへの出口を持たない VPC と、工場との接続口。
 #
 # インターネットゲートウェイも NAT ゲートウェイも作らない。ルートテーブルにあるのは
 # VPC の中宛ての行だけなので、この VPC の中のものは外へ出られず、外からも入れない。
@@ -82,7 +82,7 @@ resource "aws_route_table_association" "private" {
   route_table_id = aws_route_table.private.id
 }
 
-# 拠点とのトンネルをつなぐ接続口。この章では VPC に取り付けるだけで、
+# 工場とのトンネルをつなぐ接続口。この章では VPC に取り付けるだけで、
 # まだどこにもつながっていない。
 resource "aws_vpn_gateway" "site" {
   vpc_id = aws_vpc.closed.id

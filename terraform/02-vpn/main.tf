@@ -1,4 +1,4 @@
-# 拠点（Pi）と AWS を結ぶ Site-to-Site VPN。
+# 工場（Pi）と AWS を結ぶ Site-to-Site VPN。
 #
 # VPN 接続は、置いてある時間に課金される（東京で1時間あたり 0.048 USD）。
 # トンネルの外側のアドレス2つにも、パブリック IPv4 アドレスの料金がかかる（0.005 USD × 2）。
@@ -57,7 +57,7 @@ data "terraform_remote_state" "vpc" {
 }
 
 locals {
-  # BGP で経路を交換するときに、拠点の側が名乗る番号。AWS の側は 64512。
+  # BGP で経路を交換するときに、工場の側が名乗る番号。AWS の側は 64512。
   site_asn = 65010
 
   # トンネルの内側のアドレスの範囲。AWS は、指定しないと無作為に選ぶ。
@@ -79,7 +79,7 @@ resource "random_password" "psk" {
   numeric = false
 }
 
-# 拠点の側の装置を AWS に登録したもの。Pi は自宅のルーターの内側にいるので、
+# 工場の側の装置を AWS に登録したもの。Pi は自宅のルーターの内側にいるので、
 # アドレスにはルーターが外に対して使っているものを書く。
 resource "aws_customer_gateway" "site" {
   type        = "ipsec.1"

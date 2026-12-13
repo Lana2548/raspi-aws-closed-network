@@ -66,7 +66,7 @@ data "aws_ssm_parameter" "al2023_arm64" {
 }
 
 locals {
-  # 拠点のネットワーク。Pi から VPC への通信は、送信元が 10.10.0.1 になる。
+  # 工場のネットワーク。Pi から VPC への通信は、送信元が 10.10.0.1 になる。
   site_cidr = "10.10.0.0/24"
 
   saas_vpc_cidr = "10.30.0.0/24"
@@ -116,7 +116,7 @@ locals {
 
 # インターネットゲートウェイも NAT ゲートウェイも作らない。ルートテーブルも作らず、
 # VPC と一緒にできるメインルートテーブル（VPC の中宛ての行だけ）をそのまま使う。
-# 閉域の VPC（10.20.0.0/24）への行も、拠点（10.10.0.0/24）への行も無い。
+# 閉域の VPC（10.20.0.0/24）への行も、工場（10.10.0.0/24）への行も無い。
 resource "aws_vpc" "saas" {
   cidr_block = local.saas_vpc_cidr
 
@@ -337,7 +337,7 @@ resource "aws_vpc_endpoint_service" "api" {
 # 使う側（閉域の VPC）
 # ---------------------------------------------------------------------------
 
-# API 用のエンドポイントに付けるセキュリティグループ。拠点からの HTTP だけを通す。
+# API 用のエンドポイントに付けるセキュリティグループ。工場からの HTTP だけを通す。
 # 外向きの規則は書かない。エンドポイントの側から通信を始めることはない。
 resource "aws_security_group" "api_endpoint" {
   name        = "raspi-lab-api-endpoint"
@@ -404,7 +404,7 @@ resource "aws_vpc_endpoint" "api" {
 }
 
 # 閉域の VPC の中でだけ引ける名前。プライベートホストゾーンは、関連付けた VPC の DNS サーバーだけが答える。
-# 拠点からは、インバウンドエンドポイント（05-dns-resolver）を通して引く。
+# 工場からは、インバウンドエンドポイント（05-dns-resolver）を通して引く。
 # 関連付ける VPC は、DNS の2つの設定（enable_dns_support と enable_dns_hostnames）が
 # 有効でなければならない。01-closed-vpc で有効にしてある。
 resource "aws_route53_zone" "factory_internal" {
